@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Estrella Galicia · Simulador 3D de Instalación Draft</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Cinzel/Playfair para acento clásico -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+    <!-- Three.js r128 (UMD clásico para máxima compatibilidad en iframe y hub comercial) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --eg-bg: #0b0d10;
+            --eg-panel: #12151b;
+            --eg-gold: #d4a853;
+            --eg-red: #d91c1f;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--eg-bg);
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .font-gothic {
+            font-family: 'UnifrakturMaguntia', Georgia, serif;
+        }
+
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 35%, #1c2029 0%, #0e1116 58%, #07080a 100%);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Pines 3D interactivos */
+        .pin-3d {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            border-radius: 9999px;
+            background: rgba(11, 13, 16, 0.92);
+            border: 2px solid #d4a853;
+            color: #fef3c7;
+            font-weight: 700;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 0 0 0 rgba(212, 168, 83, 0.6), 0 4px 12px rgba(0, 0, 0, 0.6);
+            transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        .pin-3d:hover {
+            transform: translate(-50%, -50%) scale(1.18);
+            background: #d4a853;
+            color: #0b0d10;
+            z-index: 30;
+        }
+
+        .pin-3d.active {
+            background: #d91c1f;
+            color: #ffffff;
+            border-color: #ffffff;
+            transform: translate(-50%, -50%) scale(1.22);
+            animation: pulse-pin 1.8s infinite;
+            z-index: 35;
+        }
+
+        .pin-3d.pin-blue {
+            border-color: #38bdf8;
+            color: #e0f2fe;
+        }
+        .pin-3d.pin-blue:hover {
+            background: #38bdf8;
+            color: #0b0d10;
+        }
+
+        @keyframes pulse-pin {
+            0% { box-shadow: 0 0 0 0 rgba(217, 28, 31, 0.75); }
+            70% { box-shadow: 0 0 0 12px rgba(217, 28, 31, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(217, 28, 31, 0); }
+        }
+
+        .pin-tooltip {
+            position: absolute;
+            bottom: 36px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(11, 13, 16, 0.96);
+            border: 1px solid rgba(212, 168, 83, 0.4);
+            color: #f8fafc;
+            padding: 4px 9px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+
+        .pin-3d:hover .pin-tooltip {
+            opacity: 1;
+        }
+
+        /* Etiquetas de cotas 3D */
+        .dim-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            background: rgba(11, 13, 16, 0.88);
+            border: 1px solid rgba(212, 168, 83, 0.5);
+            color: #f3e2bc;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 5px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 15;
+            backdrop-filter: blur(4px);
+        }
+
+        .dim-label.dim-area {
+            border-color: rgba(56, 189, 248, 0.65);
+            color: #bae6fd;
+            background: rgba(11, 13, 16, 0.92);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(11, 13, 16, 0.4);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(212, 168, 83, 0.35);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(212, 168, 83, 0.6);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden bg-[#0b0d10] text-slate-100">
+
+    <!-- BARRA SUPERIOR (HEADER ESTRELLA GALICIA) -->
+    <header class="h-16 bg-[#0f1217]/95 border-b border-white/10 px-3 md:px-5 flex items-center justify-between gap-2 z-40 shrink-0 backdrop-blur-md">
+        <!-- Emblema SVG Oficial + Título -->
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="shrink-0">
+                <!-- Emblema Estrella Galicia en SVG -->
+                <svg width="56" height="44" viewBox="0 0 140 110" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md">
+                    <!-- Óvalo negro principal -->
+                    <ellipse cx="70" cy="64" rx="66" ry="42" fill="#050505" stroke="#d4a853" stroke-width="2"/>
+                    <!-- Franja roja inferior recortada dentro del óvalo -->
+                    <clipPath id="eg-oval-clip">
+                        <ellipse cx="70" cy="64" rx="64.5" ry="40.5"/>
+                    </clipPath>
+                    <rect x="0" y="88" width="140" height="25" fill="#d91c1f" clip-path="url(#eg-oval-clip)"/>
+                    <!-- Círculo superior negro con borde dorado -->
+                    <circle cx="70" cy="24" r="19" fill="#050505" stroke="#d4a853" stroke-width="1.5"/>
+                    <!-- Círculo rojo interior -->
+                    <circle cx="70" cy="24" r="11.5" fill="#d91c1f"/>
+                    <!-- Estrella de 6 puntas blanca -->
+                    <polygon points="70,14 72.8,19.2 78.7,19 75.5,24 78.7,29 72.8,28.8 70,34 67.2,28.8 61.3,29 64.5,24 61.3,19 67.2,19.2" fill="#ffffff"/>
+                    <!-- Texto gótico/serif Estrella Galicia -->
+                    <text x="70" y="61" text-anchor="middle" fill="#ffffff" font-family="UnifrakturMaguntia, Georgia, serif" font-size="22" letter-spacing="0.5">Estrella</text>
+                    <text x="70" y="81" text-anchor="middle" fill="#ffffff" font-family="UnifrakturMaguntia, Georgia, serif" font-size="22" letter-spacing="0.5">Galicia</text>
+                </svg>
+            </div>
+            <div class="truncate">
+                <div class="flex items-center gap-2">
+                    <h1 class="text-sm md:text-base font-bold tracking-tight text-white truncate">Simulador 3D de Instalación Draft</h1>
+                    <span class="hidden xl:inline-block text-[10px] font-semibold uppercase tracking-widest px-2 py-0.5 rounded bg-[#d91c1f]/20 text-[#ff6b6d] border border-[#d91c1f]/40">México</span>
+                </div>
+                <p class="text-[11px] text-[#d4a853] hidden sm:block">Estrella Galicia • Cerveceros desde 1906</p>
+            </div>
+        </div>
+
+        <!-- Selector de 3 Configuraciones Reales -->
+        <div class="flex items-center gap-2">
+            <div class="flex items-center bg-[#07080a] p-1 rounded-xl border border-white/10 shadow-inner">
+                <button id="btn-kalinka" onclick="setSystemModel('kalinka')" class="px-2.5 md:px-3.5 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all bg-[#d91c1f] text-white shadow-sm">
+                    Kalinka 2 <span class="hidden lg:inline opacity-80 font-normal">(Bajo Barra)</span>
+                </button>
+                <button id="btn-tayfun" onclick="setSystemModel('tayfun')" class="px-2.5 md:px-3.5 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white">
+                    Tayfun-75 <span class="hidden lg:inline opacity-80 font-normal">(Bajo Barra)</span>
+                </button>
+                <button id="btn-v35" onclick="setSystemModel('v35')" class="px-2.5 md:px-3.5 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white">
+                    V35 <span class="hidden lg:inline opacity-80 font-normal">(Sobre Barra)</span>
+                </button>
+            </div>
+
+            <!-- Botón Checklist para el Restaurante -->
+            <button onclick="openChecklistModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#d4a853]/15 hover:bg-[#d4a853]/25 border border-[#d4a853]/50 text-[#f3e2bc] text-xs font-semibold transition-all shrink-0">
+                <svg class="w-4 h-4 text-[#d4a853]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                </svg>
+                <span class="hidden sm:inline">Checklist para el Restaurante</span>
+                <span class="sm:hidden">Checklist</span>
+            </button>
+
+            <!-- Toggle Panel Lateral -->
+            <button id="btn-toggle-sidebar" onclick="toggleSidebar()" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition-all" title="Mostrar/Ocultar ficha">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="flex-1 flex relative overflow-hidden">
+
+        <!-- CONTENEDOR 3D -->
+        <div id="canvas-container" class="flex-1 relative">
+            <canvas id="three-canvas"></canvas>
+
+            <!-- Capa de Pines 3D y Cotas -->
+            <div id="overlay-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+            <!-- Leyenda rápida superior izquierda -->
+            <div class="absolute top-3 left-3 bg-[#0f1217]/85 backdrop-blur-md border border-white/10 rounded-xl px-3 py-2 text-[11px] flex flex-wrap items-center gap-3 pointer-events-none z-20 max-w-[calc(100%-24px)]">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                    <span class="text-slate-200">Agua fría (Python)</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#d4a853] shadow-[0_0_8px_#d4a853]"></span>
+                    <span class="text-slate-200">Cerveza Estrella Galicia</span>
+                </div>
+                <div class="flex items-center gap-1.5 hidden sm:flex">
+                    <span class="w-2.5 h-2.5 rounded-sm border border-[#d91c1f] bg-[#d91c1f]/30"></span>
+                    <span class="text-slate-200">Ventilación libre</span>
+                </div>
+                <div class="flex items-center gap-1.5 hidden md:flex">
+                    <span class="w-2.5 h-2.5 rounded-sm border border-sky-400 bg-sky-400/20"></span>
+                    <span class="text-slate-200">Referencia ~1 m²</span>
+                </div>
+            </div>
+
+            <!-- Ayuda gestos -->
+            <div class="absolute top-3 right-3 bg-[#0f1217]/75 backdrop-blur-sm border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 hidden lg:block pointer-events-none z-20">
+                Arrastra para rotar · Rueda para zoom · Clic derecho para mover
+            </div>
+
+            <!-- CONTROLES INFERIORES FLOTANTES -->
+            <div class="absolute bottom-8 left-1/2 -translate-x-1/2 w-[96%] max-w-4xl flex flex-col gap-1.5 z-30 pointer-events-none">
+                <!-- Vistas Rápidas -->
+                <div class="flex items-center justify-center flex-wrap gap-1.5 pointer-events-auto">
+                    <button onclick="setCameraView('general')" class="px-3 py-1.5 rounded-lg bg-[#12151b]/90 hover:bg-[#1e232d] border border-white/15 text-xs font-medium text-slate-200 shadow-lg backdrop-blur-md transition-all">
+                        Vista General
+                    </button>
+                    <button onclick="setCameraView('space')" class="px-3 py-1.5 rounded-lg bg-[#12151b]/90 hover:bg-[#1e232d] border border-sky-400/35 text-xs font-medium text-sky-300 shadow-lg backdrop-blur-md transition-all">
+                        Espacio 1 m²
+                    </button>
+                    <button onclick="setCameraView('faucet')" class="px-3 py-1.5 rounded-lg bg-[#12151b]/90 hover:bg-[#1e232d] border border-[#d4a853]/40 text-xs font-medium text-[#f3e2bc] shadow-lg backdrop-blur-md transition-all">
+                        Torre / Grifo
+                    </button>
+                    <button onclick="setCameraView('python')" class="px-3 py-1.5 rounded-lg bg-[#12151b]/90 hover:bg-[#1e232d] border border-white/15 text-xs font-medium text-slate-200 shadow-lg backdrop-blur-md transition-all">
+                        Corte Python
+                    </button>
+                    <button onclick="setCameraView('services')" class="px-3 py-1.5 rounded-lg bg-[#12151b]/90 hover:bg-[#1e232d] border border-white/15 text-xs font-medium text-slate-200 shadow-lg backdrop-blur-md transition-all">
+                        Servicios (Luz/Agua)
+                    </button>
+                </div>
+
+                <!-- Toggles Visuales -->
+                <div class="flex items-center justify-center flex-wrap gap-1.5 bg-[#0f1217]/90 backdrop-blur-md border border-white/10 rounded-xl p-1.5 shadow-xl pointer-events-auto mx-auto">
+                    <button id="toggle-xray" onclick="toggleFeature('xray')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 transition-all">
+                        Rayos X: ON
+                    </button>
+                    <button id="toggle-dims" onclick="toggleFeature('dims')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d4a853]/20 text-[#f3e2bc] border border-[#d4a853]/45 transition-all">
+                        Cotas y 1 m²: ON
+                    </button>
+                    <button id="toggle-vent" onclick="toggleFeature('vent')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d91c1f]/20 text-[#ff8587] border border-[#d91c1f]/45 transition-all">
+                        Ventilación: ON
+                    </button>
+                    <button id="toggle-flow" onclick="toggleFeature('flow')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d4a853]/20 text-[#f3e2bc] border border-[#d4a853]/45 transition-all">
+                        Flujo: ON
+                    </button>
+                    <button id="toggle-pins" onclick="toggleFeature('pins')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d4a853]/20 text-[#f3e2bc] border border-[#d4a853]/45 transition-all">
+                        Pines: ON
+                    </button>
+                </div>
+            </div>
+
+            <!-- MARCA DE AGUA / PIE CONFIDENCIAL SUTIL -->
+            <div class="absolute bottom-1.5 left-3 right-3 flex items-center justify-between text-[10px] text-slate-400/75 pointer-events-none z-20">
+                <span class="truncate">
+                    Imagen referente del sistema draft de Estrella Galicia México • Propiedad e información confidencial y compartida solo con el socio distribuidor <span class="text-[#d4a853]/85 font-medium">// KAE Williams Reyes</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- PANEL LATERAL COLAPSABLE (FICHA PARA DUEÑO DE RESTAURANTE) -->
+        <aside id="sidebar" class="w-80 md:w-96 bg-[#101319]/95 border-l border-white/10 flex flex-col z-30 transition-all duration-300 shrink-0 absolute right-0 top-0 bottom-0 md:static shadow-2xl">
+            <!-- Lista de 7 pines -->
+            <div class="p-3 border-b border-white/10 bg-[#0b0d10]/70">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Guía de tu Instalación</span>
+                    <span id="active-model-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#d91c1f]/20 text-[#ff8587] border border-[#d91c1f]/40">Kalinka 2 · Bajo Barra</span>
+                </div>
+                <div id="component-list" class="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto custom-scroll pr-1"></div>
+            </div>
+
+            <!-- Ficha detallada -->
+            <div id="detail-panel" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-4"></div>
+        </aside>
+    </div>
+
+    <!-- MODAL: CHECKLIST PARA EL RESTAURANTE (CRITERIOS OFICIALES ESTRELLA GALICIA MÉXICO) -->
+    <div id="checklist-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-[#12151b] border border-[#d4a853]/35 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-[#0b0d10]">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-[#d4a853]">Estrella Galicia México • Criterios Oficiales Draft</span>
+                    <h2 class="text-base font-bold text-white mt-0.5">Checklist para el Restaurante</h2>
+                </div>
+                <button onclick="closeChecklistModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-5 overflow-y-auto custom-scroll text-xs">
+                <!-- Comparativa Bajo Barra vs Sobre Barra -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <!-- Bajo Barra -->
+                    <div class="p-3.5 rounded-xl bg-[#0b0d10]/80 border border-white/10 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-[#d4a853] uppercase text-[11px]">Bajo Barra + Torre Cosmos</h3>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#d91c1f]/20 text-[#ff8587]">Kalinka 2 / Tayfun-75</span>
+                        </div>
+                        <ul class="space-y-1.5 text-slate-300 leading-relaxed">
+                            <li>• <strong>Mueble mínimo (~1 m²):</strong> 85 cm ancho × 70 cm fondo × 90 cm alto (caben enfriador, barril 30L y CO₂).</li>
+                            <li>• <strong>Ventilación:</strong> 5 cm libres a los lados (10 cm es lo ideal).</li>
+                            <li>• <strong>Perforación en barra:</strong> Diámetro de <strong>10 cm</strong> para paso de manguera Python.</li>
+                            <li>• <strong>Charola de servicio:</strong> 14 cm ancho × 30 cm largo.</li>
+                            <li>• <strong>Electricidad:</strong> <strong>2 tomas de 120 V</strong> (Máquina + Luz de Torre).</li>
+                            <li>• <strong>Agua y Desagüe:</strong> Requeridos para mojacopas (manguera máx. 2 m). <em>Si no hay desagüe, se instala bandeja sin rinser con manguera por gravedad a un garrafón del restaurante.</em></li>
+                        </ul>
+                    </div>
+
+                    <!-- Sobre Barra V35 -->
+                    <div class="p-3.5 rounded-xl bg-[#0b0d10]/80 border border-white/10 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-sky-400 uppercase text-[11px]">Sobre Barra (V35)</h3>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">Cero Obras</span>
+                        </div>
+                        <ul class="space-y-1.5 text-slate-300 leading-relaxed">
+                            <li>• <strong>Espacio sobre barra:</strong> 45 cm ancho × 43 cm fondo × 58 cm alto.</li>
+                            <li>• <strong>Ventilación:</strong> 10 cm libres a los lados.</li>
+                            <li>• <strong>Intervención en barra:</strong> <strong>Cero obras / Sin perforación</strong>. Se apoya directo sobre la cubierta.</li>
+                            <li>• <strong>Espacio bajo barra:</strong> Solo para el Barril 30L PolyKeg y el Tanque de CO₂ 15 Lb (Ø 18 × 63 cm).</li>
+                            <li>• <strong>Electricidad:</strong> <strong>1 toma de 120 V</strong>.</li>
+                            <li>• <strong>Agua:</strong> <strong>NO requiere</strong> toma de agua (sin mojacopas).</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Reglas Generales -->
+                <div class="p-3.5 rounded-xl bg-gradient-to-r from-[#d4a853]/10 to-transparent border border-[#d4a853]/30 space-y-1.5">
+                    <h3 class="font-bold text-[#f3e2bc] uppercase text-[11px]">Reglas Generales de Operación</h3>
+                    <p class="text-slate-300">• <strong>Cerveza Pasteurizada (Barril 30L):</strong> NO requiere cámara fría previa. Vida útil pinchado: <strong>máximo 10 días</strong>.</p>
+                    <p class="text-slate-300">• <strong>Suministro CO₂ (15 Lb):</strong> 1er tanque cargado <strong>GRATIS</strong> (rinde 15–18 barriles). Recargas posteriores a cargo del centro de consumo.</p>
+                    <p class="text-slate-300">• <strong>Protección eléctrica:</strong> Regulador de voltaje opcional si el local presenta variaciones en tomas de 120 V (protege garantía del compresor).</p>
+                </div>
+
+                <!-- Kit Oficial Incluido -->
+                <div class="p-3.5 rounded-xl bg-[#0b0d10]/80 border border-white/10">
+                    <h3 class="font-bold text-white uppercase text-[11px] mb-1.5">Kit Oficial Incluido</h3>
+                    <p class="text-slate-300 leading-relaxed">
+                        1. Dispensador (V35 / Tayfun-75 / Kalinka 2) · 2. Torre Cosmos & Charola (según modelo) · 3. Mangueras (Agua, CO₂, Python) · 4. Barómetro Regulador · 5. Acoplador Tipo G (Europeo) · 6. Barril 30L Estrella Galicia (requiere fianza y comodato de equipo) · 7. Tanque de CO₂ Alimenticio.
+                    </p>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 border-t border-white/10 bg-[#0b0d10] flex items-center justify-between">
+                <span class="text-[10px] text-slate-400">Estrella Galicia México // KAE Williams Reyes</span>
+                <button onclick="closeChecklistModal()" class="px-4 py-2 rounded-xl bg-[#d91c1f] hover:bg-[#ef2b2e] text-white text-xs font-bold transition-colors">
+                    Entendido
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. ESTADO GLOBAL Y ESPECIFICACIONES REALES (SEGÚN FICHAS TÉCNICAS Y PDF)
+        // =========================================================================
+        const state = {
+            model: 'kalinka', // 'kalinka' | 'tayfun' | 'v35'
+            selectedPinId: 1,
+            xray: true,
+            dims: true,
+            vent: true,
+            flow: true,
+            pins: true,
+            sidebarOpen: window.innerWidth >= 768
+        };
+
+        const MODELS = {
+            kalinka: {
+                name: 'Kalinka 2 (Bajo Barra)',
+                shortName: 'Kalinka 2',
+                type: 'underbar',
+                w: 0.433, d: 0.456, h: 0.322,
+                dimsText: '43.3 cm ancho × 45.6 cm fondo × 32.2 cm alto',
+                ventText: '5 cm libres a los lados (10 cm recomendado)',
+                powerText: '2 tomas de 120 V (Enfriador + Luz Torre Cosmos)',
+                desc: 'Enfriador bajo barra horizontal y compacto (UBC Flash Chiller Kalinka 2). Ideal para barras con poca altura disponible debajo de la cubierta.'
+            },
+            tayfun: {
+                name: 'Tayfun-75 (Bajo Barra)',
+                shortName: 'Tayfun-75',
+                type: 'underbar',
+                w: 0.357, d: 0.388, h: 0.716,
+                dimsText: '35.7 cm ancho × 38.8 cm fondo × 71.6 cm alto',
+                ventText: '5 cm libres a los lados (10 cm recomendado)',
+                powerText: '2 tomas de 120 V (Enfriador + Luz Torre Cosmos)',
+                desc: 'Enfriador bajo barra vertical de alto rendimiento (UBC Flash Chiller Tayfun-75). Diseñado para barras con alta demanda continua en horas pico.'
+            },
+            v35: {
+                name: 'V35 (Sobre Barra)',
+                shortName: 'Dispro V35',
+                type: 'countertop',
+                w: 0.336, d: 0.420, h: 0.564,
+                dimsText: '33.6 cm ancho × 42.0 cm fondo × 56.4 cm alto (Espacio mín. 45×43×58 cm)',
+                ventText: '10 cm libres a los lados sobre la barra',
+                powerText: '1 toma de 120 V (No requiere toma de agua)',
+                desc: 'Dispensador compacto de acero inoxidable que se coloca directamente SOBRE la barra. Cero obras y sin perforar tu cubierta; solo el barril 30L y el CO₂ van abajo.'
+            }
+        };
+
+        // 7 Pines dinámicos en lenguaje claro para dueños de restaurantes
+        const COMPONENTS = [
+            {
+                id: 1,
+                title: 'Espacio Requerido (~1 m²)',
+                shortTitle: 'Espacio ~1 m²',
+                badge: 'Bajo Barra',
+                colorClass: 'pin-blue',
+                getPosition: () => new THREE.Vector3(-0.02, 0.08, 0.25),
+                cameraPos: new THREE.Vector3(0.15, 0.85, 1.85),
+                cameraTarget: new THREE.Vector3(0.0, 0.38, 0.0),
+                getDetails: () => {
+                    const isV35 = state.model === 'v35';
+                    return {
+                        summary: isV35
+                            ? 'En modalidad <strong>Sobre Barra (V35)</strong> el enfriador va arriba, por lo que el espacio bajo barra (~1 m²) queda súper holgado únicamente para el <strong>Barril 30L</strong> y el <strong>Tanque de CO₂</strong>.'
+                            : 'Esta cuadrícula azul representa el <strong>espacio de referencia de ~1 m²</strong> bajo tu barra (mueble mínimo de 85 cm ancho × 70 cm fondo × 90 cm alto) donde conviven cómodamente el enfriador, el barril 30L y el tanque de CO₂.',
+                        specs: [
+                            { label: 'Mueble mínimo bajo barra', value: '85 cm ancho × 70 cm fondo × 90 cm alto' },
+                            { label: 'Equipos que caben juntos', value: isV35 ? 'Barril PolyKeg 30L + Tanque CO₂ 15 Lb' : `${MODELS[state.model].shortName} + Barril 30L + CO₂ 15 Lb` },
+                            { label: 'Servicios en pared trasera', value: isV35 ? '1 toma 120 V (Sin agua ni desagüe)' : '2 tomas 120 V + Agua (máx. 2m) / Desagüe' }
+                        ],
+                        benefit: 'Con menos de un metro cuadrado debajo de tu barra tienes una estación profesional de cerveza de barril sin sacrificar espacio de almacenamiento.'
+                    };
+                }
+            },
+            {
+                id: 2,
+                title: 'Equipo de Enfriamiento',
+                shortTitle: 'Enfriador',
+                badge: 'Frío',
+                colorClass: '',
+                getPosition: () => {
+                    const m = MODELS[state.model];
+                    return m.type === 'countertop'
+                        ? new THREE.Vector3(0.0, 1.05 + m.h + 0.05, -0.04)
+                        : new THREE.Vector3(-0.42, 0.04 + m.h + 0.08, 0.02);
+                },
+                getCamera: () => {
+                    const m = MODELS[state.model];
+                    return m.type === 'countertop'
+                        ? { pos: new THREE.Vector3(0.65, 1.55, 1.05), target: new THREE.Vector3(0.0, 1.32, 0.0) }
+                        : { pos: new THREE.Vector3(-0.45, 0.68, 1.32), target: new THREE.Vector3(-0.42, 0.35, 0.02) };
+                },
+                getDetails: () => {
+                    const m = MODELS[state.model];
+                    return {
+                        summary: m.desc,
+                        specs: [
+                            { label: 'Modelo seleccionado', value: m.name },
+                            { label: 'Medidas del equipo', value: m.dimsText },
+                            { label: 'Espacio de ventilación', value: m.ventText },
+                            { label: 'Conexión eléctrica', value: m.powerText }
+                        ],
+                        benefit: 'Enfría la cerveza al instante a temperatura perfecta de servicio sin necesidad de guardar los barriles en cámara fría.'
+                    };
+                }
+            },
+            {
+                id: 3,
+                title: 'Torre Cosmos / Dispensador',
+                shortTitle: 'Torre / Equipo',
+                badge: 'Sobre Barra',
+                colorClass: '',
+                getPosition: () => state.model === 'v35'
+                    ? new THREE.Vector3(0.0, 1.15, 0.20)
+                    : new THREE.Vector3(0.0, 1.48, 0.04),
+                getCamera: () => state.model === 'v35'
+                    ? { pos: new THREE.Vector3(0.45, 1.48, 0.85), target: new THREE.Vector3(0.0, 1.28, 0.05) }
+                    : { pos: new THREE.Vector3(0.42, 1.52, 0.92), target: new THREE.Vector3(0.0, 1.34, 0.02) },
+                getDetails: () => {
+                    if (state.model === 'v35') {
+                        return {
+                            summary: 'En el modelo <strong>V35 Sobre Barra</strong> no se instala torre ni se perfora tu barra. El gabinete de acero inoxidable incluye su propia charola frontal (15.2 cm) para recoger goteos.',
+                            specs: [
+                                { label: 'Obra en barra', value: 'Cero obras / Sin perforación' },
+                                { label: 'Charola frontal', value: 'Rejilla de acero inoxidable (15.2 cm fondo)' },
+                                { label: 'Agua / Mojacopas', value: 'No requiere toma de agua' }
+                            ],
+                            benefit: 'Ideal si tu barra es de mármol, granito o madera fina y prefieres una instalación limpia sin perforaciones.'
+                        };
+                    }
+                    return {
+                        summary: '<strong>Torre Cosmos original de Estrella Galicia</strong> en acabado metálico bronce/champagne con panel vertical iluminado y medallón LED superior. Montada sobre charola de servicio de acero inoxidable.',
+                        specs: [
+                            { label: 'Perforación en barra', value: 'Ø 10 cm (para paso de manguera Python)' },
+                            { label: 'Charola de servicio', value: '14 cm ancho × 30 cm largo' },
+                            { label: 'Mojacopas (Rinser)', value: 'Requiere agua (máx. 2 m) y desagüe (o bandeja sin rinser a garrafón)' }
+                        ],
+                        benefit: 'Genera altísima visibilidad de marca en tu barra, eleva la experiencia del comensal e impulsa la venta de cerveza de barril.'
+                    };
+                }
+            },
+            {
+                id: 4,
+                title: 'Grifo y Anillo Regulador',
+                shortTitle: 'Grifo y Anillo',
+                badge: 'Tiraje',
+                colorClass: '',
+                getPosition: () => state.model === 'v35'
+                    ? new THREE.Vector3(0.0, 1.46, 0.24)
+                    : new THREE.Vector3(0.0, 1.40, 0.17),
+                getCamera: () => state.model === 'v35'
+                    ? { pos: new THREE.Vector3(0.28, 1.50, 0.56), target: new THREE.Vector3(0.0, 1.45, 0.18) }
+                    : { pos: new THREE.Vector3(0.26, 1.44, 0.48), target: new THREE.Vector3(0.0, 1.38, 0.11) },
+                getDetails: () => ({
+                    summary: 'Grifo profesional cromado con <strong>anillo regulador (compensador)</strong> lateral en tono dorado que permite ajustar la velocidad del tiraje en segundos.',
+                    specs: [
+                        { label: 'Función del anillo', value: 'Regula el flujo y controla la formación de espuma' },
+                        { label: 'Opciones de líneas', value: 'Configuración de 1 o 2 líneas' },
+                        { label: 'Higiene', value: 'Acero inoxidable grado alimenticio' }
+                    ],
+                    benefit: 'Cualquier miembro de tu equipo podrá servir la caña perfecta con crema consistente y cero merma por exceso de espuma.'
+                })
+            },
+            {
+                id: 5,
+                title: 'Manguera Python / Línea',
+                shortTitle: 'Manguera Python',
+                badge: 'Flujo Frío',
+                colorClass: 'pin-blue',
+                getPosition: () => state.model === 'v35'
+                    ? new THREE.Vector3(0.18, 0.88, -0.22)
+                    : new THREE.Vector3(-0.18, 0.78, -0.05),
+                getCamera: () => state.model === 'v35'
+                    ? { pos: new THREE.Vector3(0.45, 0.95, 0.85), target: new THREE.Vector3(0.15, 0.82, -0.18) }
+                    : { pos: new THREE.Vector3(-0.15, 0.86, 0.82), target: new THREE.Vector3(-0.16, 0.76, -0.05) },
+                getDetails: () => {
+                    if (state.model === 'v35') {
+                        return {
+                            summary: 'En el modelo V35, la línea de cerveza sube discretamente por la parte trasera desde el Barril 30L hasta el enfriador sobre barra.',
+                            specs: [
+                                { label: 'Recorrido', value: 'Por detrás de la cubierta (sin perforar)' },
+                                { label: 'Enfriamiento', value: 'Directo dentro del equipo V35' }
+                            ],
+                            benefit: 'Instalación rápida, limpia y reversible en minutos.'
+                        };
+                    }
+                    return {
+                        summary: 'Manguera térmica aislada con sistema por <strong>inundación</strong>: dos líneas de agua helada (azules) recirculan constantemente rodeando la línea de cerveza (ámbar) hasta la torre.',
+                        specs: [
+                            { label: 'Recirculación', value: 'Agua fría ida y vuelta desde el enfriador' },
+                            { label: 'Paso en barra', value: 'A través de perforación Ø 10 cm' }
+                        ],
+                        benefit: 'Mantiene la cerveza fría hasta la mismísima punta del grifo, asegurando que incluso el primer vaso del día salga helado.'
+                    };
+                }
+            },
+            {
+                id: 6,
+                title: 'Barril PolyKeg 30L y Cabezal G',
+                shortTitle: 'Barril 30L',
+                badge: 'Producto',
+                colorClass: '',
+                getPosition: () => new THREE.Vector3(0.24, 0.48, 0.05),
+                cameraPos: new THREE.Vector3(0.42, 0.68, 1.25),
+                cameraTarget: new THREE.Vector3(0.24, 0.30, 0.05),
+                getDetails: () => ({
+                    summary: 'Barril <strong>PolyKeg 30L Estrella Galicia</strong> (no retornable, PET oscuro) conectado mediante <strong>Acoplador Tipo G (Europeo)</strong>.',
+                    specs: [
+                        { label: 'Capacidad y tamaño', value: '30 Litros (~Ø 39 cm × 40 cm alto)' },
+                        { label: 'Cerveza pasteurizada', value: 'NO requiere cámara fría previa' },
+                        { label: 'Vida útil pinchado', value: 'Máximo 10 días conectado' },
+                        { label: 'Tipo de cabezal', value: 'Acoplador Tipo G (incluido en el kit)' }
+                    ],
+                    benefit: 'Al ser cerveza pasteurizada, puedes almacenar barriles de respaldo a temperatura ambiente sin ocupar espacio en tus refrigeradores.'
+                })
+            },
+            {
+                id: 7,
+                title: 'Tanque de CO₂ (15 Lb)',
+                shortTitle: 'Tanque CO₂',
+                badge: 'Gas',
+                colorClass: '',
+                getPosition: () => new THREE.Vector3(0.62, 0.65, -0.02),
+                cameraPos: new THREE.Vector3(0.75, 0.78, 1.20),
+                cameraTarget: new THREE.Vector3(0.62, 0.40, -0.02),
+                getDetails: () => ({
+                    summary: 'Cilindro de <strong>CO₂ grado alimenticio de 15 Lb</strong> con barómetro regulador de doble manómetro para empujar la cerveza y conservar su carbonatación exacta.',
+                    specs: [
+                        { label: 'Medidas del tanque', value: 'Altura 60–65 cm · Diámetro 18 cm' },
+                        { label: 'Rendimiento', value: '15 a 18 barriles de 30L por carga' },
+                        { label: 'Líneas soportadas', value: '1 o 2 líneas de dispensado' },
+                        { label: 'Beneficio comercial', value: '1er tanque cargado GRATIS (recargas posteriores por el CDC)' }
+                    ],
+                    benefit: 'Compacto y de gran rendimiento: te olvidas de recargar gas durante semanas mientras mantienes la frescura original de Estrella Galicia.'
+                })
+            }
+        ];
+
+        const CAMERA_VIEWS = {
+            general:  { pos: new THREE.Vector3(1.58, 1.55, 2.38), target: new THREE.Vector3(0.0, 0.76, 0.0) },
+            space:    { pos: new THREE.Vector3(0.10, 0.85, 1.85), target: new THREE.Vector3(0.0, 0.36, 0.0) },
+            faucet:   { pos: new THREE.Vector3(0.32, 1.48, 0.65), target: new THREE.Vector3(0.0, 1.38, 0.08) },
+            python:   { pos: new THREE.Vector3(-0.15, 0.86, 0.86), target: new THREE.Vector3(-0.16, 0.76, -0.05) },
+            services: { pos: new THREE.Vector3(-0.05, 0.72, 1.55), target: new THREE.Vector3(-0.05, 0.55, -0.32) }
+        };
+
+        // =========================================================================
+        // 2. VARIABLES DE THREE.JS
+        // =========================================================================
+        let scene, camera, renderer;
+        let barTranslucentMeshes = [];
+        let holeGroup, towerCosmosGroup, coolerGroup, v35Group, ventZoneMesh;
+        let pythonGroup, v35LineGroup, servicesGroup, dimsGroup, floorAreaGroup;
+        let flowParticles = [];
+
+        const orbit = {
+            target: new THREE.Vector3(0.0, 0.76, 0.0),
+            desiredTarget: new THREE.Vector3(0.0, 0.76, 0.0),
+            spherical: new THREE.Spherical(),
+            desiredSpherical: new THREE.Spherical(),
+            isDragging: false,
+            isPanning: false,
+            prevX: 0,
+            prevY: 0,
+            pinchDist: 0
+        };
+
+        const pinElements = {};
+        let dimAnchors = [];
+
+        // =========================================================================
+        // 3. TEXTURAS PROCEDURALES (CANVAS TEXTURE) PARA TORRE COSMOS Y POLYKEG
+        // =========================================================================
+        function createMedallionTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // Fondo negro circular
+            ctx.fillStyle = '#07080a';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Franja roja inferior
+            ctx.fillStyle = '#d91c1f';
+            ctx.fillRect(0, 355, 512, 160);
+
+            // Círculo blanco + rojo superior con estrella de 6 puntas
+            ctx.beginPath();
+            ctx.arc(256, 110, 48, 0, Math.PI * 2);
+            ctx.fillStyle = '#d91c1f';
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // Estrella 6 puntas blanca
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+                const r = i % 2 === 0 ? 34 : 17;
+                const a = (i * Math.PI) / 6 - Math.PI / 2;
+                const x = 256 + Math.cos(a) * r;
+                const y = 110 + Math.sin(a) * r;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Texto "Estrella Galicia"
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 74px Georgia, serif';
+            ctx.fillText('Estrella', 256, 245);
+            ctx.fillText('Galicia', 256, 322);
+
+            // Texto en franja roja "CERVEZA Especial"
+            ctx.font = 'bold 24px Inter, sans-serif';
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillText('CERVEZA', 256, 400);
+            ctx.font = 'italic bold 42px Georgia, serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('Especial', 256, 448);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createVerticalPanelTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 1024;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#050608';
+            ctx.fillRect(0, 0, 256, 1024);
+
+            // Borde luminoso sutil
+            ctx.strokeStyle = 'rgba(212, 168, 83, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(8, 8, 240, 1008);
+
+            // Texto vertical rotado "Estrella Galicia" con brillo blanco
+            ctx.save();
+            ctx.translate(128, 512);
+            ctx.rotate(-Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 92px Georgia, serif';
+            ctx.fillText('Estrella Galicia', 0, 0);
+            ctx.restore();
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createKegLabelTexture() {
+            const c = document.createElement('canvas');
+            c.width = 1024;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#181412';
+            ctx.fillRect(0, 0, 1024, 256);
+
+            ctx.fillStyle = '#d91c1f';
+            ctx.fillRect(0, 196, 1024, 34);
+            ctx.fillStyle = '#d4a853';
+            ctx.fillRect(0, 22, 1024, 10);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 56px Georgia, serif';
+            ctx.fillText('Estrella Galicia  •  PolyKeg 30L', 512, 125);
+            ctx.font = 'bold 26px Inter, sans-serif';
+            ctx.fillStyle = '#f3e2bc';
+            ctx.fillText('CERVEZA PASTEURIZADA  |  CABEZAL TIPO G', 512, 172);
+
+            const tex = new THREE.CanvasTexture(c);
+            return tex;
+        }
+
+        // =========================================================================
+        // 4. INICIALIZACIÓN DE LA ESCENA 3D
+        // =========================================================================
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            const canvas = document.getElementById('three-canvas');
+
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.05, 30);
+            camera.position.copy(CAMERA_VIEWS.general.pos);
+
+            const offset = camera.position.clone().sub(orbit.target);
+            orbit.spherical.setFromVector3(offset);
+            orbit.desiredSpherical.copy(orbit.spherical);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+
+            setupLights();
+            buildFloorAndSpaceRef();
+            buildBarStructure();
+            buildTowerCosmos();
+            buildKeg30LAndCO2();
+            buildPythonAndV35Lines();
+            buildServicesWall();
+            buildEquipmentForModel(state.model);
+            buildDimensionLines();
+
+            setupControls(canvas);
+            initOverlayUI();
+            renderSidebar();
+            selectPin(1, false);
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function setupLights() {
+            const hemi = new THREE.HemisphereLight(0xf8fafc, 0x0b0d10, 0.65);
+            scene.add(hemi);
+
+            const mainDir = new THREE.DirectionalLight(0xfff7ed, 1.25);
+            mainDir.position.set(2.8, 4.2, 3.0);
+            mainDir.castShadow = true;
+            mainDir.shadow.mapSize.width = 1024;
+            mainDir.shadow.mapSize.height = 1024;
+            mainDir.shadow.bias = -0.001;
+            scene.add(mainDir);
+
+            const coolFill = new THREE.DirectionalLight(0x38bdf8, 0.4);
+            coolFill.position.set(-2.5, 1.8, 1.5);
+            scene.add(coolFill);
+
+            // Luz cálida de bar enfocando la torre/barra
+            const warmSpot = new THREE.PointLight(0xd4a853, 0.85, 5);
+            warmSpot.position.set(0.4, 2.0, 0.8);
+            scene.add(warmSpot);
+        }
+
+        function buildFloorAndSpaceRef() {
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 8),
+                new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.85, metalness: 0.1 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const grid = new THREE.GridHelper(6, 24, 0x262b36, 0x161920);
+            grid.position.y = 0.002;
+            scene.add(grid);
+
+            // ZONA DE REFERENCIA ~1 m² BAJO BARRA (Mínimo mueble: 85 cm × 70 cm × 90 cm, visualizado en piso)
+            floorAreaGroup = new THREE.Group();
+            const areaW = 1.45; // Cubre enfriador + barril + CO2 con holgura (~1.0 m² efectivo)
+            const areaD = 0.68;
+
+            const areaPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(areaW, areaD),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
+            );
+            areaPlane.rotation.x = -Math.PI / 2;
+            areaPlane.position.set(0.05, 0.043, 0.0);
+            floorAreaGroup.add(areaPlane);
+
+            const areaBorder = new THREE.LineSegments(
+                new THREE.EdgesGeometry(new THREE.BoxGeometry(areaW, 0.005, areaD)),
+                new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+            );
+            areaBorder.position.set(0.05, 0.045, 0.0);
+            floorAreaGroup.add(areaBorder);
+
+            scene.add(floorAreaGroup);
+        }
+
+        // =========================================================================
+        // 5. BARRA EN CORTE TRANSVERSAL + PERFORACIÓN Ø 10 cm
+        // =========================================================================
+        function buildBarStructure() {
+            const barGroup = new THREE.Group();
+
+            const woodMat = new THREE.MeshStandardMaterial({
+                color: 0x1b1f27, roughness: 0.7, metalness: 0.15,
+                transparent: true, opacity: 0.24, side: THREE.DoubleSide
+            });
+            const counterMat = new THREE.MeshStandardMaterial({
+                color: 0x272c36, roughness: 0.22, metalness: 0.35,
+                transparent: true, opacity: 0.32, side: THREE.DoubleSide
+            });
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.6, metalness: 0.3 });
+
+            // Base
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.04, 0.72), frameMat);
+            base.position.set(0, 0.02, 0);
+            base.receiveShadow = true;
+            barGroup.add(base);
+
+            // Pared trasera
+            const backPanel = new THREE.Mesh(new THREE.BoxGeometry(1.80, 1.01, 0.03), frameMat);
+            backPanel.position.set(0, 0.525, -0.345);
+            backPanel.receiveShadow = true;
+            barGroup.add(backPanel);
+
+            // Laterales y frente (translúcidos en Rayos X)
+            const leftPanel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.01, 0.72), woodMat);
+            leftPanel.position.set(-0.885, 0.525, 0);
+            barGroup.add(leftPanel);
+
+            const rightPanel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.01, 0.72), woodMat);
+            rightPanel.position.set(0.885, 0.525, 0);
+            barGroup.add(rightPanel);
+
+            const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(1.74, 1.01, 0.025), woodMat);
+            frontPanel.position.set(0, 0.525, 0.348);
+            barGroup.add(frontPanel);
+
+            // Cubierta (altura 105 cm)
+            const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.04, 0.76), counterMat);
+            counterTop.position.set(0, 1.03, 0);
+            counterTop.receiveShadow = true;
+            barGroup.add(counterTop);
+
+            const counterEdges = new THREE.LineSegments(
+                new THREE.EdgesGeometry(new THREE.BoxGeometry(1.86, 0.04, 0.76)),
+                new THREE.LineBasicMaterial({ color: 0xd4a853, transparent: true, opacity: 0.35 })
+            );
+            counterEdges.position.copy(counterTop.position);
+            barGroup.add(counterEdges);
+
+            barTranslucentMeshes.push(leftPanel, rightPanel, frontPanel, counterTop);
+
+            // PERFORACIÓN Ø 10 cm (solo visible en Bajo Barra)
+            holeGroup = new THREE.Group();
+            const holeRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.048, 0.058, 32),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+            );
+            holeRing.rotation.x = -Math.PI / 2;
+            holeRing.position.set(0, 1.052, 0.0);
+            holeGroup.add(holeRing);
+
+            const holeCyl = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.05, 0.05, 0.045, 24, 1, true),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+            );
+            holeCyl.position.set(0, 1.03, 0.0);
+            holeGroup.add(holeCyl);
+            barGroup.add(holeGroup);
+
+            scene.add(barGroup);
+        }
+
+        // =========================================================================
+        // 6. TORRE COSMOS ORIGINAL DE ESTRELLA GALICIA + CHAROLA 14×30 cm
+        // =========================================================================
+        function buildTowerCosmos() {
+            towerCosmosGroup = new THREE.Group();
+
+            // Acabado bronce/champagne pulido de la Torre Cosmos real
+            const bronzeMat = new THREE.MeshStandardMaterial({
+                color: 0xc2a882,
+                metalness: 0.88,
+                roughness: 0.22
+            });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.94, roughness: 0.12 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.35, metalness: 0.2 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a853, metalness: 0.88, roughness: 0.2 });
+
+            // CHAROLA DE SERVICIO (14 cm ancho × 30 cm largo)
+            const tray = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.032, 0.14), chromeMat);
+            tray.position.set(0, 1.066, 0.11);
+            tray.castShadow = true;
+            towerCosmosGroup.add(tray);
+
+            // Rejilla perforada + círculo de mojacopas (rinser)
+            const grill = new THREE.Mesh(
+                new THREE.BoxGeometry(0.26, 0.005, 0.10),
+                new THREE.MeshStandardMaterial({ color: 0x1e242d, metalness: 0.6, roughness: 0.4 })
+            );
+            grill.position.set(0, 1.084, 0.11);
+            towerCosmosGroup.add(grill);
+
+            const rinser = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.038, 0.038, 0.008, 20),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.5, roughness: 0.3 })
+            );
+            rinser.position.set(0.075, 1.086, 0.11);
+            towerCosmosGroup.add(rinser);
+
+            // COLUMNA TORRE COSMOS (esbelta, ~46 cm alto)
+            const column = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.44, 32), bronzeMat);
+            column.position.set(0, 1.29, 0.0);
+            column.castShadow = true;
+            towerCosmosGroup.add(column);
+
+            // Panel frontal oscuro con texto vertical luminoso "Estrella Galicia"
+            const vPanelMat = new THREE.MeshStandardMaterial({
+                map: createVerticalPanelTexture(),
+                emissiveMap: createVerticalPanelTexture(),
+                emissive: new THREE.Color(0xffffff),
+                emissiveIntensity: 0.65,
+                roughness: 0.15,
+                metalness: 0.2
+            });
+            const vPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.056, 0.26), vPanelMat);
+            vPanel.position.set(0, 1.32, 0.046);
+            towerCosmosGroup.add(vPanel);
+
+            // MEDALLÓN CIRCULAR SUPERIOR RETROILUMINADO (CAJA DE LUZ LED)
+            const medGroup = new THREE.Group();
+            medGroup.position.set(0, 1.56, 0.0);
+
+            const medBody = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.028, 36), darkMat);
+            medBody.rotation.x = Math.PI / 2;
+            medGroup.add(medBody);
+
+            // Halo LED rojo/cálido en el borde
+            const medRim = new THREE.Mesh(
+                new THREE.TorusGeometry(0.073, 0.004, 12, 36),
+                new THREE.MeshBasicMaterial({ color: 0xff3b3e })
+            );
+            medGroup.add(medRim);
+
+            const medTex = createMedallionTexture();
+            const medFaceMat = new THREE.MeshStandardMaterial({
+                map: medTex,
+                emissiveMap: medTex,
+                emissive: new THREE.Color(0xffffff),
+                emissiveIntensity: 0.75,
+                roughness: 0.2
+            });
+            const medFaceFront = new THREE.Mesh(new THREE.CircleGeometry(0.069, 36), medFaceMat);
+            medFaceFront.position.z = 0.015;
+            medGroup.add(medFaceFront);
+
+            const medFaceBack = new THREE.Mesh(new THREE.CircleGeometry(0.069, 36), medFaceMat);
+            medFaceBack.rotation.y = Math.PI;
+            medFaceBack.position.z = -0.015;
+            medGroup.add(medFaceBack);
+
+            towerCosmosGroup.add(medGroup);
+
+            // GRIFO CERVECERO + ANILLO REGULADOR (COMPENSADOR)
+            const faucet = createFaucetMesh(chromeMat, darkMat, brassMat);
+            faucet.position.set(0, 1.40, 0.045);
+            towerCosmosGroup.add(faucet);
+
+            // Vaso Pilsner sobre la charola
+            const glass = createBeerGlass();
+            glass.position.set(0, 1.086, 0.14);
+            towerCosmosGroup.add(glass);
+
+            scene.add(towerCosmosGroup);
+        }
+
+        function createFaucetMesh(chromeMat, darkMat, brassMat) {
+            const g = new THREE.Group();
+            const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.048, 16), chromeMat);
+            shank.rotation.x = Math.PI / 2;
+            shank.position.set(0, 0, 0.024);
+            g.add(shank);
+
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.078, 16), chromeMat);
+            body.rotation.x = Math.PI / 2;
+            body.position.set(0, 0, 0.075);
+            g.add(body);
+
+            const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0065, 0.052, 14), chromeMat);
+            spout.position.set(0, -0.026, 0.108);
+            spout.rotation.x = 0.12;
+            g.add(spout);
+
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.036, 10), chromeMat);
+            stem.position.set(0, 0.028, 0.088);
+            g.add(stem);
+
+            const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.007, 0.085, 14), darkMat);
+            handle.position.set(0, 0.082, 0.088);
+            g.add(handle);
+
+            // Anillo regulador (compensador) en latón dorado
+            const compRing = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0038, 12, 24), brassMat);
+            compRing.position.set(0, 0, 0.055);
+            g.add(compRing);
+
+            const compLever = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.003, 0.034, 10), brassMat);
+            compLever.rotation.z = -Math.PI / 2.3;
+            compLever.position.set(0.025, 0.004, 0.055);
+            g.add(compLever);
+
+            const compKnob = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 10, 10), brassMat);
+            compKnob.position.set(0.04, 0.008, 0.055);
+            g.add(compKnob);
+
+            return g;
+        }
+
+        function createBeerGlass() {
+            const g = new THREE.Group();
+            const beer = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.03, 0.021, 0.14, 18),
+                new THREE.MeshPhysicalMaterial({ color: 0xeab308, roughness: 0.15, transparent: true, opacity: 0.9 })
+            );
+            beer.position.y = 0.075;
+            g.add(beer);
+            const foam = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.031, 0.03, 0.026, 18),
+                new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.9 })
+            );
+            foam.position.y = 0.158;
+            g.add(foam);
+            return g;
+        }
+
+        // =========================================================================
+        // 7. BARRIL POLYKEG 30L (PET OSCURO + TIPO G) Y TANQUE CO₂ 15 LB (Ø18 × 63 cm)
+        // =========================================================================
+        function buildKeg30LAndCO2() {
+            const group = new THREE.Group();
+
+            // POLYKEG 30L (Ø 39 cm × 40 cm alto)
+            const kegX = 0.24;
+            const kegZ = 0.04;
+            const petMat = new THREE.MeshStandardMaterial({
+                color: 0x2a1810,
+                roughness: 0.25,
+                metalness: 0.15
+            });
+            const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.6 });
+
+            const kegBody = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.34, 28), petMat);
+            kegBody.position.set(kegX, 0.23, kegZ);
+            kegBody.castShadow = true;
+            group.add(kegBody);
+
+            // Franja de etiqueta Estrella Galicia 30L
+            const labelMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.197, 0.197, 0.14, 28, 1, true),
+                new THREE.MeshStandardMaterial({ map: createKegLabelTexture(), roughness: 0.35 })
+            );
+            labelMesh.position.set(kegX, 0.24, kegZ);
+            labelMesh.rotation.y = -Math.PI / 2;
+            group.add(labelMesh);
+
+            // Base y corona superior del PolyKeg
+            const kegBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.192, 0.185, 0.05, 24), blackPlastic);
+            kegBottom.position.set(kegX, 0.065, kegZ);
+            group.add(kegBottom);
+
+            const kegTopRim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.015, 10, 28), blackPlastic);
+            kegTopRim.rotation.x = Math.PI / 2;
+            kegTopRim.position.set(kegX, 0.41, kegZ);
+            group.add(kegTopRim);
+
+            // Acoplador Tipo G (Europeo)
+            const coupler = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.036, 0.042, 0.065, 16),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 })
+            );
+            coupler.position.set(kegX, 0.44, kegZ);
+            group.add(coupler);
+
+            // TANQUE CO₂ 15 LB (Ø 18 cm = radio 0.09 m, altura 63 cm)
+            const co2X = 0.62;
+            const co2Z = -0.02;
+            const aluMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.28 });
+
+            const co2Cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.50, 24), aluMat);
+            co2Cyl.position.set(co2X, 0.29, co2Z);
+            co2Cyl.castShadow = true;
+            group.add(co2Cyl);
+
+            const co2Dome = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), aluMat);
+            co2Dome.position.set(co2X, 0.54, co2Z);
+            group.add(co2Dome);
+
+            // Barómetro regulador de doble manómetro
+            const valve = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.016, 0.016, 0.06, 12),
+                new THREE.MeshStandardMaterial({ color: 0xd4a853, metalness: 0.85, roughness: 0.2 })
+            );
+            valve.position.set(co2X, 0.64, co2Z);
+            group.add(valve);
+
+            const gaugeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+            [-0.036, 0.036].forEach(dx => {
+                const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.014, 16), gaugeMat);
+                gauge.rotation.x = Math.PI / 2;
+                gauge.position.set(co2X + dx, 0.65, co2Z + 0.02);
+                group.add(gauge);
+            });
+
+            // Manguera de gas CO₂ hacia el Acoplador Tipo G
+            const gasCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(co2X - 0.02, 0.64, co2Z),
+                new THREE.Vector3(0.44, 0.62, 0.02),
+                new THREE.Vector3(kegX + 0.03, 0.45, kegZ)
+            ]);
+            group.add(new THREE.Mesh(
+                new THREE.TubeGeometry(gasCurve, 22, 0.006, 8, false),
+                new THREE.MeshStandardMaterial({ color: 0xd91c1f, roughness: 0.45 })
+            ));
+
+            scene.add(group);
+        }
+
+        // =========================================================================
+        // 8. EQUIPOS DINÁMICOS: KALINKA 2, TAYFUN-75 Y V35 SOBRE BARRA
+        // =========================================================================
+        function buildEquipmentForModel(modelKey) {
+            if (coolerGroup) scene.remove(coolerGroup);
+            if (v35Group) scene.remove(v35Group);
+            if (ventZoneMesh) scene.remove(ventZoneMesh);
+
+            const m = MODELS[modelKey];
+            const isV35 = modelKey === 'v35';
+
+            // Mostrar/ocultar elementos según modalidad
+            towerCosmosGroup.visible = !isV35;
+            holeGroup.visible = !isV35;
+            pythonGroup.visible = !isV35;
+            v35LineGroup.visible = isV35;
+
+            const blackMetal = new THREE.MeshStandardMaterial({ color: 0x161920, metalness: 0.55, roughness: 0.4 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.24 });
+            const grillMat = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.85 });
+            const yellowLabel = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 });
+
+            if (modelKey === 'kalinka') {
+                // KALINKA 2: 43.3 ancho × 45.6 fondo × 32.2 alto (horizontal)
+                coolerGroup = new THREE.Group();
+                const cx = -0.44, cz = 0.02;
+
+                const chassis = new THREE.Mesh(new THREE.BoxGeometry(m.w, m.h - 0.06, m.d), blackMetal);
+                chassis.position.set(cx, 0.04 + (m.h - 0.06) / 2, cz);
+                chassis.castShadow = true;
+                coolerGroup.add(chassis);
+
+                // Bomba de glicol superior centrada + 2 tubos aislados
+                const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.085, 18), blackMetal);
+                pump.position.set(cx, 0.04 + m.h - 0.02, cz);
+                coolerGroup.add(pump);
+
+                // 4 conectores inox superiores
+                [-0.08, -0.04, 0.04, 0.08].forEach(dx => {
+                    const barb = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.04, 8), steelMat);
+                    barb.position.set(cx + dx + 0.06, 0.04 + m.h - 0.04, cz - 0.14);
+                    coolerGroup.add(barb);
+                });
+
+                // Termostato digital rojo + botones rojo (Power) y verde (Pump)
+                const thermo = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.028, 0.008), new THREE.MeshBasicMaterial({ color: 0x111827 }));
+                thermo.position.set(cx - 0.11, 0.18, cz + m.d / 2 + 0.004);
+                coolerGroup.add(thermo);
+
+                const btnRed = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.026, 0.008), new THREE.MeshBasicMaterial({ color: 0xd91c1f }));
+                btnRed.position.set(cx - 0.13, 0.23, cz + m.d / 2 + 0.004);
+                coolerGroup.add(btnRed);
+
+                const btnGreen = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.026, 0.008), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+                btnGreen.position.set(cx - 0.09, 0.23, cz + m.d / 2 + 0.004);
+                coolerGroup.add(btnGreen);
+
+                // Rejilla frontal
+                const grill = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.008), grillMat);
+                grill.position.set(cx + 0.06, 0.16, cz + m.d / 2 + 0.003);
+                coolerGroup.add(grill);
+
+                // Etiqueta técnica amarilla discreta
+                const sticker = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.006), yellowLabel);
+                sticker.position.set(cx - 0.11, 0.11, cz + m.d / 2 + 0.004);
+                coolerGroup.add(sticker);
+
+                scene.add(coolerGroup);
+                buildVentZone(cx, 0.04, cz, m.w, m.h, m.d, 0.10);
+
+            } else if (modelKey === 'tayfun') {
+                // TAYFUN-75: 35.7 ancho × 38.8 fondo × 71.6 alto (vertical)
+                coolerGroup = new THREE.Group();
+                const cx = -0.44, cz = 0.02;
+
+                const chassis = new THREE.Mesh(new THREE.BoxGeometry(m.w, m.h - 0.10, m.d), blackMetal);
+                chassis.position.set(cx, 0.04 + (m.h - 0.10) / 2, cz);
+                chassis.castShadow = true;
+                coolerGroup.add(chassis);
+
+                // Bomba superior con 2 salidas aisladas (tapas roja y amarilla)
+                const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.10, 18), blackMetal);
+                pump.position.set(cx, 0.04 + m.h - 0.05, cz);
+                coolerGroup.add(pump);
+
+                const capRed = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 10), new THREE.MeshBasicMaterial({ color: 0xd91c1f }));
+                capRed.position.set(cx - 0.03, 0.04 + m.h, cz + 0.04);
+                coolerGroup.add(capRed);
+
+                const capYel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 10), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+                capYel.position.set(cx + 0.03, 0.04 + m.h, cz + 0.04);
+                coolerGroup.add(capYel);
+
+                // 2 asas metálicas superiores
+                [-0.12, 0.12].forEach(dx => {
+                    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.005, 8, 16, Math.PI), steelMat);
+                    handle.position.set(cx + dx, 0.04 + m.h - 0.10, cz);
+                    handle.rotation.y = Math.PI / 2;
+                    coolerGroup.add(handle);
+                });
+
+                // Rejilla grande inferior frontal
+                const grill = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.008), grillMat);
+                grill.position.set(cx + 0.04, 0.18, cz + m.d / 2 + 0.003);
+                coolerGroup.add(grill);
+
+                // Termostato esquina inferior izquierda
+                const thermo = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.075, 0.01), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+                thermo.position.set(cx - 0.12, 0.16, cz + m.d / 2 + 0.005);
+                coolerGroup.add(thermo);
+
+                scene.add(coolerGroup);
+                buildVentZone(cx, 0.04, cz, m.w, m.h, m.d, 0.10);
+
+            } else if (modelKey === 'v35') {
+                // V35 SOBRE BARRA: 33.6 ancho × 42.0 fondo × 56.4 alto (acero inox cepillado)
+                v35Group = new THREE.Group();
+                const cx = 0.0, cy = 1.05, cz = -0.05;
+
+                const body = new THREE.Mesh(new THREE.BoxGeometry(m.w, m.h, m.d), steelMat);
+                body.position.set(cx, cy + m.h / 2, cz);
+                body.castShadow = true;
+                v35Group.add(body);
+
+                // Placa frontal con emblema sutil
+                const frontBrand = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.18, 0.05, 0.008),
+                    new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.3 })
+                );
+                frontBrand.position.set(cx, cy + m.h - 0.08, cz + m.d / 2 + 0.004);
+                v35Group.add(frontBrand);
+
+                // Rejilla frontal inferior de escurrimiento (15.2 cm de fondo)
+                const dripTray = new THREE.Mesh(new THREE.BoxGeometry(m.w, 0.026, 0.152), steelMat);
+                dripTray.position.set(cx, cy + 0.013, cz + m.d / 2 + 0.076);
+                v35Group.add(dripTray);
+
+                const dripGrill = new THREE.Mesh(new THREE.BoxGeometry(m.w - 0.03, 0.005, 0.12), grillMat);
+                dripGrill.position.set(cx, cy + 0.028, cz + m.d / 2 + 0.076);
+                v35Group.add(dripGrill);
+
+                // Grifo frontal montado en la parte superior del V35
+                const faucet = createFaucetMesh(
+                    steelMat,
+                    new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.35 }),
+                    new THREE.MeshStandardMaterial({ color: 0xd4a853, metalness: 0.88, roughness: 0.2 })
+                );
+                faucet.position.set(cx, cy + 0.41, cz + m.d / 2);
+                v35Group.add(faucet);
+
+                // Vaso bajo el grifo del V35
+                const glass = createBeerGlass();
+                glass.position.set(cx, cy + 0.03, cz + m.d / 2 + 0.10);
+                v35Group.add(glass);
+
+                // Rejillas laterales
+                [-1, 1].forEach(side => {
+                    const sideGrill = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.22), grillMat);
+                    sideGrill.position.set(cx + side * (m.w / 2 + 0.002), cy + 0.16, cz);
+                    v35Group.add(sideGrill);
+                });
+
+                scene.add(v35Group);
+                buildVentZone(cx, cy, cz, m.w, m.h, m.d, 0.20);
+            }
+        }
+
+        function buildVentZone(x, yBase, z, w, h, d, extraW) {
+            const vw = w + extraW;
+            const vh = h + 0.08;
+            const vd = d + 0.08;
+            const geo = new THREE.BoxGeometry(vw, vh, vd);
+
+            ventZoneMesh = new THREE.Group();
+            ventZoneMesh.add(new THREE.Mesh(
+                geo,
+                new THREE.MeshBasicMaterial({ color: 0xd91c1f, transparent: true, opacity: 0.08, depthWrite: false })
+            ));
+            ventZoneMesh.add(new THREE.LineSegments(
+                new THREE.EdgesGeometry(geo),
+                new THREE.LineBasicMaterial({ color: 0xff5a5e, transparent: true, opacity: 0.75 })
+            ));
+            ventZoneMesh.position.set(x, yBase + vh / 2, z);
+            ventZoneMesh.visible = state.vent;
+            scene.add(ventZoneMesh);
+        }
+
+        // =========================================================================
+        // 9. MANGUERA PYTHON (BAJO BARRA) Y LÍNEA V35 (SOBRE BARRA)
+        // =========================================================================
+        function buildPythonAndV35Lines() {
+            // A) PYTHON CON VENTANA DE CORTE ANIMADA (Bajo Barra)
+            pythonGroup = new THREE.Group();
+            const pStart = new THREE.Vector3(-0.38, 0.42, -0.06);
+            const pMid1  = new THREE.Vector3(-0.24, 0.65, -0.08);
+            const pMid2  = new THREE.Vector3(-0.14, 0.84, -0.05);
+            const pHole  = new THREE.Vector3(0.0, 1.03, 0.0);
+            const pTop   = new THREE.Vector3(0.0, 1.40, 0.0);
+
+            const fullCurve = new THREE.CatmullRomCurve3([pStart, pMid1, pMid2, pHole, pTop]);
+            const pts = fullCurve.getPoints(30);
+            const insMat = new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.85 });
+
+            pythonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0, 9)), 14, 0.026, 12, false), insMat));
+            pythonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(19)), 14, 0.026, 12, false), insMat));
+
+            const offsetPts = (dx, dz) => [pStart, pMid1, pMid2, pHole, pTop].map(p => new THREE.Vector3(p.x + dx, p.y, p.z + dz));
+            const cWaterIn  = new THREE.CatmullRomCurve3(offsetPts(-0.011, 0.008));
+            const cWaterOut = new THREE.CatmullRomCurve3(offsetPts(0.011, 0.008));
+            const cBeer     = new THREE.CatmullRomCurve3(offsetPts(0.0, -0.008));
+
+            pythonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cWaterIn, 32, 0.006, 8, false), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35 })));
+            pythonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cWaterOut, 32, 0.006, 8, false), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35 })));
+            pythonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cBeer, 32, 0.0065, 8, false), new THREE.MeshStandardMaterial({ color: 0xd4a853, emissive: 0x92400e, emissiveIntensity: 0.35 })));
+
+            // Línea de barril 30L hacia enfriador bajo barra
+            const kegToCooler = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0.24, 0.46, 0.04),
+                new THREE.Vector3(-0.05, 0.42, -0.14),
+                new THREE.Vector3(-0.34, 0.36, -0.10)
+            ]);
+            pythonGroup.add(new THREE.Mesh(
+                new THREE.TubeGeometry(kegToCooler, 20, 0.006, 8, false),
+                new THREE.MeshStandardMaterial({ color: 0xd4a853, roughness: 0.3 })
+            ));
+
+            // Partículas animadas
+            const pGeo = new THREE.SphereGeometry(0.009, 8, 8);
+            const mBlue1 = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+            const mBlue2 = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+            const mGold  = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+            for (let i = 0; i < 6; i++) {
+                const a = new THREE.Mesh(pGeo, mBlue1); pythonGroup.add(a); flowParticles.push({ mesh: a, curve: cWaterIn, t: i / 6, speed: 0.28 });
+                const b = new THREE.Mesh(pGeo, mBlue2); pythonGroup.add(b); flowParticles.push({ mesh: b, curve: cWaterOut, t: i / 6, speed: -0.28 });
+                const c = new THREE.Mesh(pGeo, mGold);  pythonGroup.add(c); flowParticles.push({ mesh: c, curve: cBeer, t: i / 6, speed: 0.16 });
+            }
+            scene.add(pythonGroup);
+
+            // B) LÍNEA DE CERVEZA PARA V35 (sube por detrás sin perforar)
+            v35LineGroup = new THREE.Group();
+            const v35Curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0.24, 0.46, 0.04),
+                new THREE.Vector3(0.24, 0.80, -0.28),
+                new THREE.Vector3(0.18, 1.08, -0.36),
+                new THREE.Vector3(0.04, 1.15, -0.24)
+            ]);
+            v35LineGroup.add(new THREE.Mesh(
+                new THREE.TubeGeometry(v35Curve, 28, 0.007, 8, false),
+                new THREE.MeshStandardMaterial({ color: 0xd4a853, emissive: 0x78350f, emissiveIntensity: 0.3 })
+            ));
+            v35LineGroup.visible = false;
+            scene.add(v35LineGroup);
+        }
+
+        // =========================================================================
+        // 10. SERVICIOS EN PARED TRASERA (TOMAS 120V, AGUA Y DESAGÜE)
+        // =========================================================================
+        function buildServicesWall() {
+            if (servicesGroup) scene.remove(servicesGroup);
+            servicesGroup = new THREE.Group();
+
+            const zWall = -0.325;
+            const plateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+            const outletMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+
+            // Toma 120V #1 (siempre presente)
+            const out1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.015), plateMat);
+            out1.position.set(-0.68, 0.65, zWall);
+            servicesGroup.add(out1);
+            const hole1 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.018), outletMat);
+            hole1.position.set(-0.68, 0.65, zWall);
+            servicesGroup.add(hole1);
+
+            if (state.model !== 'v35') {
+                // Toma 120V #2 (Luz Torre Cosmos)
+                const out2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.015), plateMat);
+                out2.position.set(-0.58, 0.65, zWall);
+                servicesGroup.add(out2);
+                const hole2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.018), outletMat);
+                hole2.position.set(-0.58, 0.65, zWall);
+                servicesGroup.add(hole2);
+
+                // Toma de agua (azul) y desagüe (gris) para mojacopas
+                const waterValve = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.018, 0.018, 0.04, 14),
+                    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
+                );
+                waterValve.rotation.x = Math.PI / 2;
+                waterValve.position.set(-0.08, 0.55, zWall + 0.015);
+                servicesGroup.add(waterValve);
+
+                const drainPipe = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.022, 0.022, 0.05, 14),
+                    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 })
+                );
+                drainPipe.rotation.x = Math.PI / 2;
+                drainPipe.position.set(0.04, 0.35, zWall + 0.015);
+                servicesGroup.add(drainPipe);
+            }
+
+            scene.add(servicesGroup);
+        }
+
+        // =========================================================================
+        // 11. COTAS DINÁMICAS Y REFERENCIA DE 1 m²
+        // =========================================================================
+        function buildDimensionLines() {
+            if (dimsGroup) scene.remove(dimsGroup);
+            dimsGroup = new THREE.Group();
+            dimAnchors = [];
+
+            const lineMat = new THREE.LineBasicMaterial({ color: 0xd4a853, transparent: true, opacity: 0.7 });
+            const m = MODELS[state.model];
+
+            function addDim(p1, p2, text, isArea = false) {
+                const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+                dimsGroup.add(new THREE.Line(geo, lineMat));
+                dimAnchors.push({ pos: p1.clone().add(p2).multiplyScalar(0.5), text, isArea });
+            }
+
+            // Referencia 1 m² en piso
+            dimAnchors.push({
+                pos: new THREE.Vector3(0.05, 0.07, 0.34),
+                text: 'Referencia ~1 m² (Mín. mueble: 85×70×90 cm)',
+                isArea: true
+            });
+
+            // Altura de barra
+            addDim(new THREE.Vector3(0.98, 0.0, 0.35), new THREE.Vector3(0.98, 1.05, 0.35), 'Barra: 105 cm');
+
+            if (state.model === 'v35') {
+                addDim(new THREE.Vector3(-0.24, 1.05, 0.0), new THREE.Vector3(-0.24, 1.05 + m.h, 0.0), 'V35: 33.6×42×56.4 cm (Sin perforar)');
+            } else {
+                addDim(new THREE.Vector3(-0.44 - m.w / 2, 0.06, 0.30), new THREE.Vector3(-0.44 + m.w / 2, 0.06, 0.30), `${m.shortName}: ${(m.w*100).toFixed(1)}×${(m.d*100).toFixed(1)}×${(m.h*100).toFixed(1)} cm`);
+                dimAnchors.push({ pos: new THREE.Vector3(0.14, 1.08, 0.0), text: 'Perforación Ø 10 cm' });
+            }
+
+            dimsGroup.visible = state.dims;
+            scene.add(dimsGroup);
+
+            const overlay = document.getElementById('overlay-layer');
+            overlay.querySelectorAll('.dim-label').forEach(el => el.remove());
+            dimAnchors.forEach((d, idx) => {
+                const el = document.createElement('div');
+                el.className = `dim-label ${d.isArea ? 'dim-area' : ''}`;
+                el.id = `dim-label-${idx}`;
+                el.textContent = d.text;
+                overlay.appendChild(el);
+                d.el = el;
+            });
+        }
+
+        // =========================================================================
+        // 12. CONTROLES DE CÁMARA (RATÓN + TÁCTIL)
+        // =========================================================================
+        function setupControls(canvas) {
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+            canvas.addEventListener('mousedown', e => {
+                if (e.button === 2 || e.shiftKey) orbit.isPanning = true;
+                else orbit.isDragging = true;
+                orbit.prevX = e.clientX;
+                orbit.prevY = e.clientY;
+            });
+
+            window.addEventListener('mousemove', e => {
+                if (!orbit.isDragging && !orbit.isPanning) return;
+                const dx = e.clientX - orbit.prevX;
+                const dy = e.clientY - orbit.prevY;
+                orbit.prevX = e.clientX;
+                orbit.prevY = e.clientY;
+
+                if (orbit.isDragging) {
+                    orbit.desiredSpherical.theta -= dx * 0.007;
+                    orbit.desiredSpherical.phi = Math.max(0.18, Math.min(Math.PI / 2.05, orbit.desiredSpherical.phi - dy * 0.007));
+                } else if (orbit.isPanning) {
+                    const panSpeed = 0.0022 * orbit.desiredSpherical.radius;
+                    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+                    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+                    orbit.desiredTarget.addScaledVector(right, -dx * panSpeed);
+                    orbit.desiredTarget.addScaledVector(up, dy * panSpeed);
+                }
+            });
+
+            window.addEventListener('mouseup', () => { orbit.isDragging = false; orbit.isPanning = false; });
+
+            canvas.addEventListener('wheel', e => {
+                e.preventDefault();
+                orbit.desiredSpherical.radius = Math.max(0.45, Math.min(5.2, orbit.desiredSpherical.radius + e.deltaY * 0.0018));
+            }, { passive: false });
+
+            canvas.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) {
+                    orbit.isDragging = true;
+                    orbit.prevX = e.touches[0].clientX;
+                    orbit.prevY = e.touches[0].clientY;
+                } else if (e.touches.length === 2) {
+                    orbit.isDragging = false;
+                    orbit.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+                }
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', e => {
+                e.preventDefault();
+                if (e.touches.length === 1 && orbit.isDragging) {
+                    const dx = e.touches[0].clientX - orbit.prevX;
+                    const dy = e.touches[0].clientY - orbit.prevY;
+                    orbit.prevX = e.touches[0].clientX;
+                    orbit.prevY = e.touches[0].clientY;
+                    orbit.desiredSpherical.theta -= dx * 0.008;
+                    orbit.desiredSpherical.phi = Math.max(0.18, Math.min(Math.PI / 2.05, orbit.desiredSpherical.phi - dy * 0.008));
+                } else if (e.touches.length === 2) {
+                    const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+                    const delta = orbit.pinchDist - dist;
+                    orbit.pinchDist = dist;
+                    orbit.desiredSpherical.radius = Math.max(0.45, Math.min(5.2, orbit.desiredSpherical.radius + delta * 0.006));
+                }
+            }, { passive: false });
+
+            canvas.addEventListener('touchend', () => { orbit.isDragging = false; });
+        }
+
+        function moveCameraSmooth(pos, target) {
+            orbit.desiredTarget.copy(target);
+            const offset = pos.clone().sub(target);
+            orbit.desiredSpherical.setFromVector3(offset);
+        }
+
+        // =========================================================================
+        // 13. INTERFAZ DE USUARIO (PINES, SIDEBAR, SELECTOR DE MODELOS)
+        // =========================================================================
+        function initOverlayUI() {
+            const overlay = document.getElementById('overlay-layer');
+            COMPONENTS.forEach(comp => {
+                const pin = document.createElement('button');
+                pin.className = `pin-3d ${comp.colorClass}`;
+                pin.innerHTML = `${comp.id}<span class="pin-tooltip">${comp.shortTitle}</span>`;
+                pin.onclick = (e) => {
+                    e.stopPropagation();
+                    selectPin(comp.id, true);
+                };
+                overlay.appendChild(pin);
+                pinElements[comp.id] = pin;
+            });
+        }
+
+        function renderSidebar() {
+            const listEl = document.getElementById('component-list');
+            listEl.innerHTML = '';
+
+            COMPONENTS.forEach(comp => {
+                const isActive = comp.id === state.selectedPinId;
+                const btn = document.createElement('button');
+                btn.onclick = () => selectPin(comp.id, true);
+                btn.className = `w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-all text-xs ${
+                    isActive
+                        ? 'bg-[#d91c1f]/20 border border-[#d91c1f]/55 text-white font-semibold'
+                        : 'bg-white/[0.03] hover:bg-white/[0.07] border border-transparent text-slate-300'
+                }`;
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2 truncate">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                            isActive ? 'bg-[#d91c1f] text-white' : 'bg-[#0b0d10] text-[#d4a853] border border-[#d4a853]/40'
+                        }">${comp.id}</span>
+                        <span class="truncate">${comp.title}</span>
+                    </div>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/40 text-slate-400 shrink-0">${comp.badge}</span>
+                `;
+                listEl.appendChild(btn);
+            });
+
+            renderDetailPanel();
+        }
+
+        function renderDetailPanel() {
+            const comp = COMPONENTS.find(c => c.id === state.selectedPinId);
+            if (!comp) return;
+            const info = comp.getDetails();
+            const panel = document.getElementById('detail-panel');
+
+            panel.innerHTML = `
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="px-2 py-0.5 rounded-md bg-[#d4a853]/20 text-[#f3e2bc] text-[10px] font-bold uppercase tracking-wider">Pin #${comp.id} · ${comp.badge}</span>
+                    </div>
+                    <h2 class="text-base font-bold text-white leading-snug">${comp.title}</h2>
+                    <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">${info.summary}</p>
+                </div>
+
+                <div class="bg-[#0b0d10]/80 border border-white/10 rounded-xl p-3 space-y-2">
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#d4a853]">Datos Clave</h3>
+                    <div class="divide-y divide-white/10">
+                        ${info.specs.map(s => `
+                            <div class="py-1.5 flex flex-col gap-0.5">
+                                <span class="text-[10px] text-slate-400">${s.label}</span>
+                                <span class="text-xs font-medium text-slate-100">${s.value}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-br from-[#d91c1f]/15 to-[#0b0d10] border border-[#d91c1f]/35 rounded-xl p-3.5">
+                    <div class="flex items-center gap-1.5 mb-1">
+                        <svg class="w-4 h-4 text-[#ff6b6d] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <h3 class="text-xs font-bold text-white">Beneficio para tu Restaurante</h3>
+                    </div>
+                    <p class="text-xs text-slate-200 leading-relaxed">${info.benefit}</p>
+                </div>
+            `;
+        }
+
+        function selectPin(id, focusCamera = true) {
+            state.selectedPinId = id;
+            Object.keys(pinElements).forEach(k => {
+                pinElements[k].classList.toggle('active', Number(k) === id);
+            });
+            renderSidebar();
+
+            if (focusCamera) {
+                const comp = COMPONENTS.find(c => c.id === id);
+                if (comp) {
+                    const cam = comp.getCamera ? comp.getCamera() : { pos: comp.cameraPos, target: comp.cameraTarget };
+                    if (cam) moveCameraSmooth(cam.pos, cam.target);
+                }
+            }
+        }
+
+        function setSystemModel(modelKey) {
+            state.model = modelKey;
+
+            ['kalinka', 'tayfun', 'v35'].forEach(k => {
+                const btn = document.getElementById(`btn-${k}`);
+                if (k === modelKey) {
+                    btn.className = 'px-2.5 md:px-3.5 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all bg-[#d91c1f] text-white shadow-sm';
+                } else {
+                    btn.className = 'px-2.5 md:px-3.5 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition-all text-slate-300 hover:text-white';
+                }
+            });
+
+            const m = MODELS[modelKey];
+            document.getElementById('active-model-badge').textContent = m.name;
+
+            buildEquipmentForModel(modelKey);
+            buildServicesWall();
+            buildDimensionLines();
+            renderDetailPanel();
+        }
+
+        function setCameraView(viewKey) {
+            const v = CAMERA_VIEWS[viewKey];
+            if (v) moveCameraSmooth(v.pos, v.target);
+        }
+
+        function toggleFeature(feature) {
+            state[feature] = !state[feature];
+            const on = state[feature];
+
+            if (feature === 'xray') {
+                barTranslucentMeshes.forEach(m => { m.opacity = on ? 0.28 : 0.96; m.transparent = on; });
+                setToggleStyle('toggle-xray', `Rayos X: ${on ? 'ON' : 'OFF'}`, on, 'sky');
+            } else if (feature === 'dims') {
+                if (dimsGroup) dimsGroup.visible = on;
+                if (floorAreaGroup) floorAreaGroup.visible = on;
+                setToggleStyle('toggle-dims', `Cotas y 1 m²: ${on ? 'ON' : 'OFF'}`, on, 'gold');
+            } else if (feature === 'vent') {
+                if (ventZoneMesh) ventZoneMesh.visible = on;
+                setToggleStyle('toggle-vent', `Ventilación: ${on ? 'ON' : 'OFF'}`, on, 'red');
+            } else if (feature === 'flow') {
+                flowParticles.forEach(p => p.mesh.visible = on);
+                setToggleStyle('toggle-flow', `Flujo: ${on ? 'ON' : 'OFF'}`, on, 'gold');
+            } else if (feature === 'pins') {
+                setToggleStyle('toggle-pins', `Pines: ${on ? 'ON' : 'OFF'}`, on, 'gold');
+            }
+        }
+
+        function setToggleStyle(id, label, active, theme) {
+            const btn = document.getElementById(id);
+            btn.textContent = label;
+            if (!active) {
+                btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/5 text-slate-400 border border-white/10 transition-all';
+                return;
+            }
+            if (theme === 'sky') btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 transition-all';
+            else if (theme === 'red') btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d91c1f]/20 text-[#ff8587] border border-[#d91c1f]/45 transition-all';
+            else btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d4a853]/20 text-[#f3e2bc] border border-[#d4a853]/45 transition-all';
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            state.sidebarOpen = !state.sidebarOpen;
+            if (state.sidebarOpen) sidebar.classList.remove('translate-x-full', 'md:hidden');
+            else sidebar.classList.add('translate-x-full', 'md:hidden');
+            setTimeout(onWindowResize, 310);
+        }
+
+        function openChecklistModal() {
+            const m = document.getElementById('checklist-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeChecklistModal() {
+            const m = document.getElementById('checklist-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container || !camera || !renderer) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        // =========================================================================
+        // 14. PROYECCIÓN 3D -> 2D Y LOOP DE ANIMACIÓN
+        // =========================================================================
+        const tempVec = new THREE.Vector3();
+        function projectToScreen(pos3D, width, height) {
+            tempVec.copy(pos3D).project(camera);
+            return {
+                x: (tempVec.x * 0.5 + 0.5) * width,
+                y: (-tempVec.y * 0.5 + 0.5) * height,
+                visible: tempVec.z < 1.0
+            };
+        }
+
+        let lastTime = 0;
+        function animate(time = 0) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((time - lastTime) / 1000, 0.05);
+            lastTime = time;
+
+            const damping = 0.09;
+            orbit.target.lerp(orbit.desiredTarget, damping);
+            orbit.spherical.radius += (orbit.desiredSpherical.radius - orbit.spherical.radius) * damping;
+            orbit.spherical.phi += (orbit.desiredSpherical.phi - orbit.spherical.phi) * damping;
+            orbit.spherical.theta += (orbit.desiredSpherical.theta - orbit.spherical.theta) * damping;
+
+            const offset = new THREE.Vector3().setFromSpherical(orbit.spherical);
+            camera.position.copy(orbit.target).add(offset);
+            camera.lookAt(orbit.target);
+
+            if (state.flow && state.model !== 'v35') {
+                for (let i = 0; i < flowParticles.length; i++) {
+                    const p = flowParticles[i];
+                    p.t += p.speed * dt;
+                    if (p.t > 1) p.t -= 1;
+                    if (p.t < 0) p.t += 1;
+                    p.curve.getPointAt(p.t, p.mesh.position);
+                }
+            }
+
+            renderer.render(scene, camera);
+
+            const container = document.getElementById('canvas-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            COMPONENTS.forEach(comp => {
+                const el = pinElements[comp.id];
+                if (!el) return;
+                if (!state.pins) { el.style.display = 'none'; return; }
+                const proj = projectToScreen(comp.getPosition(), w, h);
+                if (proj.visible && proj.x > -20 && proj.x < w + 20 && proj.y > -20 && proj.y < h + 20) {
+                    el.style.display = 'flex';
+                    el.style.left = `${proj.x}px`;
+                    el.style.top = `${proj.y}px`;
+                } else {
+                    el.style.display = 'none';
+                }
+            });
+
+            dimAnchors.forEach(d => {
+                if (!d.el) return;
+                if (!state.dims) { d.el.style.display = 'none'; return; }
+                const proj = projectToScreen(d.pos, w, h);
+                if (proj.visible) {
+                    d.el.style.display = 'block';
+                    d.el.style.left = `${proj.x}px`;
+                    d.el.style.top = `${proj.y}px`;
+                } else {
+                    d.el.style.display = 'none';
+                }
+            });
+        }
+
+        window.onload = function () {
+            if (window.innerWidth < 768) {
+                document.getElementById('sidebar').classList.add('translate-x-full');
+            }
+            initThree();
+            animate();
+        };
+    </script>
+</body>
+</html>
